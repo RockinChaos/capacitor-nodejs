@@ -3,10 +3,12 @@
  */
 
 #include <jni.h>
-#include <string>
 #include <cstdlib>
+#include <cstring>
 #include <pthread.h>
+#include <string>
 #include <unistd.h>
+#include <vector>
 #include <android/log.h>
 
 #include "node.h"
@@ -18,42 +20,36 @@ const char* AdbTag = "NodeJS-Engine";
 int startRedirectingStdoutStderr();
 
 // Cache the variables for the thread running node to call into Java.
+// Node calls back only on this thread, so the JNIEnv and local reference stay valid while it runs.
 JNIEnv* cacheEnvPointer = nullptr;
 jobject cacheClassObject = nullptr;
+jmethodID cacheReceiveMethod = nullptr;
 
 void receiveMessageFromNode(const char* channelName, const char* channelMessage)
 {
     auto env = cacheEnvPointer;
-    auto object = cacheClassObject;
-
-    if (!env || !object)
+    if (!env || !cacheClassObject || !cacheReceiveMethod)
         return;
 
-    // Try to find the class.
-    auto javaClass = env->GetObjectClass(object);
-    if (javaClass != nullptr)
+    auto javaChannel = env->NewStringUTF(channelName);
+    auto javaMessage = env->NewStringUTF(channelMessage);
+    if (javaChannel && javaMessage)
+        env->CallVoidMethod(cacheClassObject, cacheReceiveMethod, javaChannel, javaMessage);
+
+    // Clear any Java exception, otherwise it stays pending while Node keeps running.
+    if (env->ExceptionCheck())
     {
-        // Find the method.
-        auto javaSendMessageMethod = env->GetMethodID(javaClass, "nativeReceive", "(Ljava/lang/String;Ljava/lang/String;)V");
-        if (javaSendMessageMethod != nullptr)
-        {
-            auto javaChannel = env->NewStringUTF(channelName);
-            auto javaMessage = env->NewStringUTF(channelMessage);
-
-            // Call the method.
-            env->CallVoidMethod(object, javaSendMessageMethod, javaChannel, javaMessage);
-
-            // Release the JNI references.
-            env->DeleteLocalRef(javaChannel);
-            env->DeleteLocalRef(javaMessage);
-        }
-
-        env->DeleteLocalRef(javaClass);
+        env->ExceptionDescribe();
+        env->ExceptionClear();
     }
+
+    // Release the JNI references.
+    env->DeleteLocalRef(javaChannel);
+    env->DeleteLocalRef(javaMessage);
 }
 
 extern "C" JNIEXPORT void JNICALL
-Java_net_hampoelz_capacitor_nodejs_NodeProcess_nativeSend(
+Java_io_github_rockinchaos_capacitor_nodejs_NodeProcess_nativeSend(
     JNIEnv* env,
     jobject /* this */,
     jstring channelName,
@@ -71,7 +67,7 @@ Java_net_hampoelz_capacitor_nodejs_NodeProcess_nativeSend(
 
 // Node's libUV requires all arguments being on contiguous memory.
 extern "C" jint JNICALL
-Java_net_hampoelz_capacitor_nodejs_NodeProcess_nativeStart(
+Java_io_github_rockinchaos_capacitor_nodejs_NodeProcess_nativeStart(
     JNIEnv* env,
     jobject object /* this */,
     jobjectArray arguments,
@@ -83,6 +79,7 @@ Java_net_hampoelz_capacitor_nodejs_NodeProcess_nativeStart(
         auto environmentVariablePair = (jobjectArray)env->GetObjectArrayElement(environmentVariables, i);
         auto environmentVariablePairSize = env->GetArrayLength(environmentVariablePair);
         if (environmentVariablePairSize != 2) {
+            env->DeleteLocalRef(environmentVariablePair);
             continue;
         }
 
@@ -122,13 +119,13 @@ Java_net_hampoelz_capacitor_nodejs_NodeProcess_nativeStart(
     }
 
     // Stores arguments in contiguous memory.
-    char* argsBuffer = (char*)calloc(argumentsSize, sizeof(char));
+    std::vector<char> argsBuffer(argumentsSize);
 
     // argv to pass into node.
-    char* argv[argumentCount];
+    std::vector<char*> argv(argumentCount);
 
     // To iterate through the expected start position of each argument in argsBuffer.
-    char* currentArgsPosition = argsBuffer;
+    char* currentArgsPosition = argsBuffer.data();
 
     // Populate the argsBuffer and argv.
     for (int i = 0; i < argumentCount; i++)
@@ -157,14 +154,23 @@ Java_net_hampoelz_capacitor_nodejs_NodeProcess_nativeStart(
             __android_log_write(ANDROID_LOG_ERROR, AdbTag, "Couldn't start redirecting stdout and stderr to logcat.");
     }
 
-    RegisterCallback(&receiveMessageFromNode);
+    auto javaClass = env->GetObjectClass(object);
+    cacheReceiveMethod = env->GetMethodID(javaClass, "nativeReceive", "(Ljava/lang/String;Ljava/lang/String;)V");
+    env->DeleteLocalRef(javaClass);
+    if (!cacheReceiveMethod)
+        return -1;
 
     cacheEnvPointer = env;
     cacheClassObject = object;
+    RegisterCallback(&receiveMessageFromNode);
 
     // Start node, with argc and argv.
-    auto exitCode = node::Start(argumentCount, argv);
-    free(argsBuffer);
+    auto exitCode = node::Start(argumentCount, argv.data());
+
+    RegisterCallback(nullptr);
+    cacheEnvPointer = nullptr;
+    cacheClassObject = nullptr;
+    cacheReceiveMethod = nullptr;
 
     return jint(exitCode);
 }

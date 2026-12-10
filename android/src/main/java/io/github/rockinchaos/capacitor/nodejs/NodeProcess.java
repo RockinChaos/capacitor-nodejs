@@ -1,4 +1,4 @@
-package net.hampoelz.capacitor.nodejs;
+package io.github.rockinchaos.capacitor.nodejs;
 
 import android.system.ErrnoException;
 import android.system.Os;
@@ -32,7 +32,7 @@ public class NodeProcess {
         this.receiveCallback = callback;
     }
 
-    protected void start(String modulePath, String[] parameter, Map<String, String> env, String cachePath) {
+    protected int start(String modulePath, String[] parameter, Map<String, String> env, String cachePath) {
         try {
             Os.setenv("TMPDIR", cachePath, true);
         } catch (ErrnoException e) {
@@ -54,7 +54,7 @@ public class NodeProcess {
         }
 
         Logger.debug(CapacitorNodeJSPlugin.LOGGER_TAG, "Starting Node with args: " + Arrays.toString(arguments));
-        nativeStart(arguments, environmentVariables, true);
+        return nativeStart(arguments, environmentVariables, true);
     }
 
     protected interface ReceiveCallback {

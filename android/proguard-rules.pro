@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# nativeReceive is only called from native code through JNI, so R8 must not remove or rename it.
+-keepclassmembers class io.github.rockinchaos.capacitor.nodejs.NodeProcess {
+    private void nativeReceive(java.lang.String, java.lang.String);
+}

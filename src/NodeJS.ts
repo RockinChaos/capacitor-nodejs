@@ -1,6 +1,5 @@
+import type { ChannelPayloadData, ChannelListenerCallback, StartOptions } from './definitions';
 import type { PluginListenerHandle } from '@capacitor/core';
-
-import type { ChannelPayloadData, ChannelCallbackData, ChannelListenerCallback, StartOptions } from './definitions';
 import { CapacitorNodeJS } from './implementation';
 
 export interface NodeJSInterface {
@@ -67,14 +66,17 @@ class NodeJSPlugin implements NodeJSInterface {
     return CapacitorNodeJS.whenReady();
   }
 
-  addListener(eventName: string, listenerFunc: ChannelListenerCallback): Promise<PluginListenerHandle>;
-
-  addListener(eventName: any, listenerFunc: ChannelListenerCallback): Promise<PluginListenerHandle> {
-    const listenerHandle = CapacitorNodeJS.addListener(eventName, (data: ChannelCallbackData) => {
-      listenerFunc(data);
-    });
+  addListener(eventName: string, listenerFunc: ChannelListenerCallback): Promise<PluginListenerHandle> {
+    const listenerHandle = CapacitorNodeJS.addListener(eventName, listenerFunc);
 
     this.listenerList.push({ eventName, listenerHandle });
+    void listenerHandle.catch(() => {
+      const index = this.listenerList.findIndex((listener) => listener.listenerHandle === listenerHandle);
+      if (index !== -1) {
+        this.listenerList.splice(index, 1);
+      }
+    });
+
     return listenerHandle;
   }
 

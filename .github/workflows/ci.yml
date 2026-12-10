@@ -3,8 +3,11 @@ name: ci
 on:
   push:
     branches:
-      - '**'
+      - main
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   ci:
@@ -18,6 +21,7 @@ jobs:
         with:
           java-version: '21'
           distribution: 'temurin'
+          cache: 'gradle'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
@@ -33,7 +37,7 @@ jobs:
         if: steps.cache-ndk.outputs.cache-hit != 'true'
         run: sdkmanager "ndk;27.0.12077973"
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
       - uses: actions/setup-node@v6
         with:

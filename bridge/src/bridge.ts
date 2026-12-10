@@ -1,11 +1,18 @@
+import { isMainThread } from 'worker_threads';
 import { EventEmitter } from 'events';
 import process from 'process';
 
-import type { NativeBridge, NativeBridgePayloadData, NativeBridgeCallback, Platform } from './definitions';
+import type {
+  NativeBridge,
+  NativeBridgePayloadData,
+  NativeBridgeCallback,
+  NativeMobileBinding,
+  Platform,
+} from './definitions';
 import { ChannelMessageCodec } from './utils';
 
 class NativeMobileBridge implements NativeBridge {
-  private mobileBridge = (process as any)._linkedBinding('nativeBridge');
+  private readonly mobileBridge: NativeMobileBinding = (process as any)._linkedBinding('nativeBridge');
 
   emit(args: NativeBridgePayloadData): void {
     this.mobileBridge.emit(args.channelName, args.channelMessage);
@@ -28,13 +35,16 @@ class NativeDesktopBridge implements NativeBridge {
   }
 
   registerChannel(channelName: string, callback: NativeBridgeCallback): void {
-    process.on('message', (args: NativeBridgePayloadData) => {
-      if (args.channelName === channelName) {
+    process.on('message', (message) => {
+      const args = message as NativeBridgePayloadData | null | undefined;
+      if (args?.channelName === channelName) {
         callback(args);
       }
     });
   }
 }
+
+if (!isMainThread) throw new Error('The bridge module is only available on the main thread.');
 
 const platform = process.platform as Platform;
 const isMobilePlatform = platform === 'android' || platform === 'ios';
@@ -42,17 +52,15 @@ const isMobilePlatform = platform === 'android' || platform === 'ios';
 const nativeBridge: NativeBridge = isMobilePlatform ? new NativeMobileBridge() : new NativeDesktopBridge();
 
 class Channel extends EventEmitter {
-  private channelName: string;
+  private readonly channelName: string;
 
   constructor(channelName: string) {
     super();
     this.channelName = channelName;
 
-    const self = this;
     nativeBridge.registerChannel(channelName, (args) => {
-      const channelMessage = args.channelMessage;
-      const payload = ChannelMessageCodec.deserialize(channelMessage);
-      self.emitWrapper(payload.eventName, ...payload.args);
+      const payload = ChannelMessageCodec.deserialize(args.channelMessage);
+      this.emitWrapper(payload.eventName, ...payload.args);
     });
   }
 
@@ -63,28 +71,26 @@ class Channel extends EventEmitter {
    * @param eventName The name of the event being send to.
    * @param args The Array of arguments to send.
    */
-  send(eventName: string, ...args: any[]) {
-    if (eventName === undefined || eventName === '') {
+  send(eventName: string, ...args: any[]): void {
+    if (typeof eventName !== 'string' || eventName === '') {
       throw new Error("Required parameter 'eventName' was not specified");
     }
 
     const payload = { eventName, args };
 
-    const channelName = this.channelName;
     const channelMessage = ChannelMessageCodec.serialize(payload);
 
     const channelPayload = {
-      channelName,
+      channelName: this.channelName,
       channelMessage,
     };
 
     nativeBridge.emit(channelPayload);
   }
 
-  emitWrapper(eventName: string, ...args: any[]) {
-    const self = this;
+  private emitWrapper(eventName: string, ...args: any[]): void {
     setImmediate(() => {
-      self.emit(eventName, ...args);
+      this.emit(eventName, ...args);
     });
   }
 

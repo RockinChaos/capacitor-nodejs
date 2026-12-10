@@ -2,7 +2,16 @@
   "name": "@types/bridge",
   "version": "__VERSION__",
   "types": "dist/index.d.ts",
-  "author": "Rene Hampölz",
+  "author": {
+    "name": "RockinChaos",
+    "url": "https://github.com/RockinChaos"
+  },
+  "contributors": [
+    {
+      "name": "Rene Hampölz",
+      "url": "https://github.com/hampoelz"
+    }
+  ],
   "license": "MIT",
   "private": true
 }

@@ -1,11 +1,9 @@
-import { join } from 'path';
-import copy from 'rollup-plugin-copy';
-import dts from 'rollup-plugin-dts';
-
 import packageJson from '../package.json' with { type: 'json' };
+import { mkdir, readFile, writeFile } from 'fs/promises';
+import dts from 'rollup-plugin-dts';
+import { join } from 'path';
 
 const outputName = 'index';
-
 const destinations = ['android/src/main/assets/builtin_modules/bridge'];
 
 function generateOutputConfig() {
@@ -43,32 +41,26 @@ function generateOutputConfig() {
   return outputConfig;
 }
 
-function generateCopyTargets() {
-  const targets = [];
-
-  function generateTarget(outputDest) {
-    return {
-      src: 'bridge/package.module.json',
-      dest: outputDest,
-      rename: 'package.json',
-      transform: (contents) => contents.toString().replace('__VERSION__', packageJson.version),
-    };
-  }
-
-  for (const destination of destinations) {
-    const target = generateTarget(destination);
-    targets.push(target);
-  }
-
-  return targets;
+// Writes the package.json template to each destination with the current version filled in.
+function writePackageJson(src, destinations) {
+  return {
+    name: 'write-package-json',
+    async buildEnd() {
+      const contents = (await readFile(src, 'utf8')).replace('__VERSION__', packageJson.version);
+      for (const destination of destinations) {
+        await mkdir(destination, { recursive: true });
+        await writeFile(join(destination, 'package.json'), contents);
+      }
+    },
+  };
 }
 
 export default [
   {
     input: 'bridge/build/bridge/src/index.js',
     output: generateOutputConfig(),
-    external: ['events', 'process'],
-    plugins: [copy({ targets: generateCopyTargets() })],
+    external: ['events', 'process', 'worker_threads'],
+    plugins: [writePackageJson('bridge/package.module.json', destinations)],
   },
   {
     input: 'bridge/build/bridge/src/index.d.ts',
@@ -79,18 +71,6 @@ export default [
       },
     ],
     external: ['events'],
-    plugins: [
-      dts(),
-      copy({
-        targets: [
-          {
-            src: 'bridge/package.types.json',
-            dest: 'assets/types/bridge/',
-            rename: 'package.json',
-            transform: (contents) => contents.toString().replace('__VERSION__', packageJson.version),
-          },
-        ],
-      }),
-    ],
+    plugins: [dts(), writePackageJson('bridge/package.types.json', ['assets/types/bridge'])],
   },
 ];

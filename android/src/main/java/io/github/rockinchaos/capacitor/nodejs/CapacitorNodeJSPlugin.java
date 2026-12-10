@@ -1,4 +1,4 @@
-package net.hampoelz.capacitor.nodejs;
+package io.github.rockinchaos.capacitor.nodejs;
 
 import android.content.Context;
 import com.getcapacitor.JSArray;
@@ -11,6 +11,7 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
+import org.json.JSONArray;
 import org.json.JSONException;
 
 @CapacitorPlugin(name = "CapacitorNodeJS")
@@ -78,6 +79,7 @@ public class CapacitorNodeJSPlugin extends Plugin {
 
         if (!pluginSettings.startMode.equals("manual")) {
             call.reject("Manual startup of the Node.js engine is not enabled.");
+            return;
         }
 
         final String projectDir = call.getString("nodeDir", pluginSettings.nodeDir);
@@ -108,7 +110,7 @@ public class CapacitorNodeJSPlugin extends Plugin {
                 if (key == null || key.isEmpty()) continue;
 
                 String value = nodeEnv.getString(key);
-                if (value == null || value.isEmpty()) continue;
+                if (value == null) continue;
 
                 nodeEnvMap.put(key, value);
             }
@@ -143,7 +145,7 @@ public class CapacitorNodeJSPlugin extends Plugin {
 
         // Bridge -------------------------------------------------------------------------------
 
-        protected void channelReceive(String eventName, JSArray payloadArray) {
+        protected void channelReceive(String eventName, JSONArray payloadArray) {
             notifyChannelListeners(eventName, payloadArray);
         }
     }
@@ -154,7 +156,7 @@ public class CapacitorNodeJSPlugin extends Plugin {
     //region PluginListeners
     //---------------------------------------------------------------------------------------
 
-    private void notifyChannelListeners(String eventName, JSArray payloadArray) {
+    private void notifyChannelListeners(String eventName, JSONArray payloadArray) {
         final JSObject args = new JSObject();
         args.put("args", payloadArray);
 

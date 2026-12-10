@@ -1,18 +1,24 @@
-package net.hampoelz.capacitor.nodejs;
+package io.github.rockinchaos.capacitor.nodejs;
 
 import android.content.res.AssetManager;
 import com.getcapacitor.Logger;
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
-import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 
-public class FileOperations {
+public final class FileOperations {
 
-    public static Boolean ExistsPath(String path) {
+    private static final int COPY_BUFFER_SIZE = 8192;
+
+    private FileOperations() {}
+
+    public static boolean ExistsPath(String path) {
         final File file = new File(path);
         return file.exists();
     }
@@ -37,10 +43,8 @@ public class FileOperations {
                 continue;
             }
 
+            if (builder.length() > 0) builder.append(File.pathSeparator);
             builder.append(variable);
-            if (index < variables.length - 1) {
-                builder.append(":");
-            }
         }
 
         return builder.toString();
@@ -50,15 +54,13 @@ public class FileOperations {
         final File file = new File(path);
 
         final StringBuilder builder = new StringBuilder();
-        final BufferedReader reader = new BufferedReader(new FileReader(file));
-
-        String line;
-        while ((line = reader.readLine()) != null) {
-            builder.append(line);
-            builder.append("\n");
+        try (final BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                builder.append(line);
+                builder.append("\n");
+            }
         }
-
-        reader.close();
 
         return builder.toString();
     }
@@ -104,7 +106,7 @@ public class FileOperations {
             if (files.length == 0) {
                 success = CopyAsset(assetManager, assetPath, destinationPath);
             } else {
-                CreateDir(destinationPath);
+                if (!CreateDir(destinationPath)) return false;
 
                 for (String file : files) {
                     success &= CopyAssetDir(assetManager, CombinePath(assetPath, file), CombinePath(destinationPath, file));
@@ -120,18 +122,9 @@ public class FileOperations {
 
     public static boolean CopyAsset(AssetManager assetManager, String assetPath, String destinationPath) {
         try {
-            final File destinationFile = new File(destinationPath);
-
-            destinationFile.createNewFile();
-
-            final InputStream in = assetManager.open(assetPath);
-            final OutputStream out = new FileOutputStream(destinationPath);
-
-            CopyStream(in, out);
-
-            in.close();
-            out.flush();
-            out.close();
+            try (final InputStream in = assetManager.open(assetPath); final OutputStream out = new FileOutputStream(destinationPath)) {
+                CopyStream(in, out);
+            }
 
             return true;
         } catch (Exception e) {
@@ -141,7 +134,7 @@ public class FileOperations {
     }
 
     public static void CopyStream(InputStream in, OutputStream out) throws IOException {
-        byte[] buffer = new byte[1024];
+        byte[] buffer = new byte[COPY_BUFFER_SIZE];
 
         int size;
         while ((size = in.read(buffer)) != -1) {

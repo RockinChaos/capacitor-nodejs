@@ -10,9 +10,9 @@ export interface NativeBridgePayloadData {
 
 export type NativeBridgeCallback = (args: NativeBridgePayloadData) => void;
 
-export interface NativeBridgeChannelMessageData {
-  eventName: string;
-  eventMessage: string;
+export interface NativeMobileBinding {
+  emit: (channelName: string, channelMessage: string) => void;
+  registerChannel: (channelName: string, callback: (channelName: string, channelMessage: string) => void) => void;
 }
 
 export type Platform = NodeJS.Platform | 'android' | 'ios';
